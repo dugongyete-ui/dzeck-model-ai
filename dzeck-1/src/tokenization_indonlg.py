@@ -16,7 +16,8 @@
 
 Vendor (Apache-2.0) dari indobenchmark/indonlg — modules/tokenization_indonlg.py.
 Dipakai untuk memuat tokenizer indobenchmark/indogpt (MIT) di serve_opensource.py.
-Disesuaikan untuk transformers >= 4.34 (sp_model dibuat sebelum super().__init__()).
+Disesuaikan untuk transformers >= 4.34 (sp_model + peta token khusus dibuat
+sebelum super().__init__()).
 """
 
 import os
@@ -76,27 +77,14 @@ class IndoNLGTokenizer(PreTrainedTokenizer):
         additional_special_tokens=["[java]","[sunda]","[indonesia]","<mask>"],
         **kwargs
     ):
-        # PENTING (transformers >= 4.34): buat sp_model SEBELUM super().__init__(),
-        # karena super() langsung mengonversi token khusus via _convert_token_to_id
+        # PENTING (transformers >= 4.34): buat sp_model + peta token khusus
+        # SEBELUM super().__init__(), karena super() langsung mengonversi
+        # token khusus via _convert_token_to_id / _convert_id_to_token
         # (di versi lama urutan asli masih aman, di 4.46 tidak).
         self.sp_model = spm.SentencePieceProcessor()
         self.sp_model.Load(str(vocab_file))
         self.vocab_file = vocab_file
         self.decode_special_token = decode_special_token
-
-        super().__init__(
-            vocab_file=vocab_file,
-            bos_token=bos_token,
-            eos_token=eos_token,
-            unk_token=unk_token,
-            sep_token=sep_token,
-            cls_token=cls_token,
-            pad_token=pad_token,
-            mask_token=mask_token,
-            additional_special_tokens=additional_special_tokens,
-            **kwargs,
-        )
-        self.model_max_length = 1024
 
         # HACK: These tokens were added by fairseq but don't seem to be actually used when duplicated in the actual
         # sentencepiece vocabulary (this is the case for <s> and </s>
@@ -115,6 +103,20 @@ class IndoNLGTokenizer(PreTrainedTokenizer):
         self.sundanese_token_id = 40001
         self.indonesian_token = '[indonesia]'
         self.indonesian_token_id = 40002
+
+        super().__init__(
+            vocab_file=vocab_file,
+            bos_token=bos_token,
+            eos_token=eos_token,
+            unk_token=unk_token,
+            sep_token=sep_token,
+            cls_token=cls_token,
+            pad_token=pad_token,
+            mask_token=mask_token,
+            additional_special_tokens=additional_special_tokens,
+            **kwargs,
+        )
+        self.model_max_length = 1024
 
         self.special_token_ids = [
             self.bos_token_id, self.eos_token_id, self.sep_token_id, self.cls_token_id,
