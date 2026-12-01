@@ -1,0 +1,36 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.venv/
+.pytest_cache/
+
+# --- Bobot model & data biner (di-generate, jangan di-commit) ---
+*.pt
+*.bin
+*.model
+
+# --- Artefak yang di-generate (folder tetap ada lewat .gitkeep) ---
+dzeck-1/data/raw/*
+!dzeck-1/data/raw/.gitkeep
+dzeck-1/data/processed/*
+!dzeck-1/data/processed/.gitkeep
+dzeck-1/logs/*
+!dzeck-1/logs/.gitkeep
+dzeck-1/checkpoints/*
+!dzeck-1/checkpoints/.gitkeep
+dzeck-1/control/*
+!dzeck-1/control/.gitkeep
+
+# --- Node / Next.js (web-dashboard) ---
+node_modules/
+.next/
+out/
+*.log
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
