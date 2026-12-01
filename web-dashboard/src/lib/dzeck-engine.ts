@@ -7,18 +7,22 @@
  */
 import { ibEnsureRunning, ibExec } from "@/lib/instabox";
 
+export type DzeckEngine = "dzeck" | "pretrained";
+
 export interface DzeckGenParams {
   prompt: string;
   maxTokens: number;
   temperature: number;
   topK: number;
   topP: number;
+  /** "dzeck" = model hasil training dari nol; "pretrained" = bobot open-source GPT-2 Indonesia (MIT) */
+  engine?: DzeckEngine;
 }
 
 export interface DzeckGenResult {
   ok: boolean;
   output?: string;
-  engine?: "fastapi" | "cli";
+  engine?: "fastapi" | "cli" | "pretrained";
   genSeconds?: number;
   error?: string;
   machineState?: string;
@@ -34,6 +38,7 @@ export async function runDzeckGenerate(
   params: DzeckGenParams
 ): Promise<DzeckGenResult> {
   const { prompt, maxTokens, temperature, topK, topP } = params;
+  const engine: DzeckEngine = params.engine ?? "dzeck";
 
   // Pastikan mesin hidup (start/resume otomatis bila perlu)
   const m = await ibEnsureRunning();
@@ -43,6 +48,17 @@ export async function runDzeckGenerate(
       error: `Mesin Linux belum siap (state: ${m?.state ?? "?"}) — coba lagi sebentar`,
       machineState: m?.state,
     };
+  }
+
+  // Jalur khusus model pretrained open-source (GPT-2 Indonesia, MIT)
+  if (engine === "pretrained") {
+    return runPretrainedGenerate({
+      prompt,
+      maxTokens,
+      temperature,
+      topK,
+      topP,
+    });
   }
 
   // 1) Coba lewat FastAPI (model termuat di RAM -> cepat)
@@ -116,5 +132,112 @@ export async function runDzeckGenerate(
   return {
     ok: false,
     error: "Generation gagal — model mungkin belum punya checkpoint",
+  };
+}
+
+/**
+ * Generation memakai bobot pretrained open-source
+ * (cahya/gpt2-small-indonesian-522M, MIT, 124 jt parameter).
+ * Bobot diunduh sekali ke /data/dzeck-1/pretrained (persisten).
+ */
+async function runPretrainedGenerate(params: {
+  prompt: string;
+  maxTokens: number;
+  temperature: number;
+  topK: number;
+  topP: number;
+}): Promise<DzeckGenResult> {
+  const { prompt, maxTokens, temperature, topK, topP } = params;
+
+  // Pastikan bobot sudah terunduh; bila belum, luncurkan setup di background
+  const probe = await ibExec(
+    "cd /data/dzeck-1 && if [ -f pretrained/gpt2-small-indonesian/pytorch_model.bin ]; then echo READY; elif pgrep -f pretrained_setup >/dev/null 2>&1; then echo DOWNLOADING; else (nohup bash scripts/pretrained_setup.sh >/dev/null 2>&1 &); echo STARTING; fi",
+    15_000
+  );
+  const probeState = probe.stdout?.trim().split("\n").pop() ?? "UNKNOWN";
+  if (probeState !== "READY") {
+    return {
+      ok: false,
+      engine: "pretrained",
+      error:
+        probeState === "DOWNLOADING"
+          ? "Model pretrained sedang diunduh (487 MB) — coba lagi dalam 2-5 menit"
+          : "Bobot model belum ada — pengunduhan baru dimulai, coba lagi dalam 3-6 menit",
+    };
+  }
+
+  // Muat bobot lalu generate. Generation dijalankan SEBAGAI PROSES BACKGROUND
+  // di mesin (nohup) lalu hasilnya dipolling — karena exec API instabox
+  // memotong perintah lama (~60 dtk), sementara muat+generate bisa lebih.
+  const launchCmd =
+    `cd /data/dzeck-1 && P=$(echo ${b64(prompt)} | base64 -d) && ` +
+    `rm -f logs/pretrained_run.json logs/pretrained_run.err && ` +
+    `nohup ./venv/bin/python -m src.generate_pretrained --prompt "$P" ` +
+    `--max-tokens ${NUM(maxTokens)} --temperature ${NUM(temperature)} ` +
+    `--top-k ${NUM(topK)} --top-p ${NUM(topP)} ` +
+    `> logs/pretrained_run.json 2> logs/pretrained_run.err & echo PID:$!`;
+
+  const launch = await ibExec(launchCmd, 15_000);
+  if (!launch.stdout?.includes("PID:")) {
+    return {
+      ok: false,
+      engine: "pretrained",
+      error: "Gagal meluncurkan proses generation di mesin",
+    };
+  }
+
+  // Polling hasil (maks ~92 dtk total; masing-masing exec pendek)
+  const deadline = Date.now() + 92_000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const poll = await ibExec(
+      "cd /data/dzeck-1 && if [ -s logs/pretrained_run.json ]; then cat logs/pretrained_run.json; elif pgrep -f src.generate_pretrained >/dev/null; then echo PENDING; else echo FAILED; tail -c 300 logs/pretrained_run.err 2>/dev/null; fi",
+      10_000
+    );
+    const out = poll.stdout?.trim() ?? "";
+    if (out === "PENDING") continue;
+    if (out.startsWith("FAILED")) {
+      return {
+        ok: false,
+        engine: "pretrained",
+        error: `Generation pretrained gagal: ${
+          out.replace("FAILED", "").trim() || "lihat log mesin"
+        }`,
+      };
+    }
+    const jsonMatch = out.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      try {
+        const parsed = JSON.parse(jsonMatch[0]) as {
+          ok?: boolean;
+          output?: string;
+          gen_seconds?: number;
+        };
+        if (parsed.output !== undefined) {
+          return {
+            ok: true,
+            output: parsed.output,
+            engine: "pretrained",
+            genSeconds: parsed.gen_seconds,
+          };
+        }
+      } catch {
+        /* coba polling berikutnya */
+      }
+    }
+  }
+
+  // Timeout: proses mungkin masih berjalan (CPU dibagi dengan training)
+  const still = await ibExec(
+    "pgrep -f src.generate_pretrained >/dev/null && echo BUSY || echo DONE",
+    8_000
+  );
+  return {
+    ok: false,
+    engine: "pretrained",
+    error:
+      still.stdout?.trim() === "BUSY"
+        ? "Masih diproses di mesin (CPU dibagi dengan training) — hasilnya siap dalam ~1 menit, coba generate lagi"
+        : "Generation pretrained melebihi batas waktu — coba lagi",
   };
 }

@@ -36,6 +36,7 @@ snapshot_download(
         "vocab.json",
         "merges.txt",
         "tokenizer_config.json",
+        "special_tokens_map.json",
     ],
     max_workers=4,
 )
