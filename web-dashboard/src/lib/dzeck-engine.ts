@@ -166,7 +166,47 @@ async function runPretrainedGenerate(params: {
     };
   }
 
-  // Muat bobot lalu generate. Generation dijalankan SEBAGAI PROSES BACKGROUND
+  // 1) Coba FastAPI serve_opensource (model warm di RAM — paling cepat)
+  try {
+    const health = await ibExec(
+      "curl -s -m 6 http://127.0.0.1:8001/health 2>/dev/null || echo NOAPI",
+      12_000
+    );
+    if (health.stdout?.trim().startsWith("{")) {
+      const genCmd =
+        `P=$(echo ${b64(prompt)} | base64 -d); ` +
+        `curl -s -m 55 -X POST http://127.0.0.1:8001/generate ` +
+        `-H 'Content-Type: application/json' ` +
+        `-d "$(python3 -c "import json,sys;print(json.dumps({'prompt':sys.argv[1],'model':'gpt2-id','max_tokens':int(sys.argv[2]),'temperature':float(sys.argv[3]),'top_k':int(sys.argv[4]),'top_p':float(sys.argv[5])}))" "$P" ${NUM(maxTokens)} ${NUM(temperature)} ${NUM(topK)} ${NUM(topP)})"`;
+      const gen = await ibExec(genCmd, 60_000);
+      const genOut = gen.stdout?.trim() ?? "";
+      if (genOut.startsWith("{")) {
+        const parsed = JSON.parse(genOut) as {
+          ok?: boolean;
+          output?: string;
+          gen_seconds?: number;
+        };
+        if (parsed.output !== undefined) {
+          return {
+            ok: true,
+            output: parsed.output,
+            engine: "pretrained",
+            genSeconds: parsed.gen_seconds,
+          };
+        }
+      }
+    } else {
+      // Server belum jalan: nyalakan sekali (idempoten), request ini jatuh ke fallback
+      await ibExec(
+        "cd /data/dzeck-1 && (nohup ./venv/bin/python -m uvicorn src.serve_opensource:app --host 127.0.0.1 --port 8001 >> logs/opensource_serve.log 2>&1 &) && echo SERVER_STARTED",
+        15_000
+      );
+    }
+  } catch {
+    // jatuh ke jalur background di bawah
+  }
+
+  // 2) Fallback: proses background + polling (tahan CPU sibuk / request lama)
   // di mesin (nohup) lalu hasilnya dipolling — karena exec API instabox
   // memotong perintah lama (~60 dtk), sementara muat+generate bisa lebih.
   const launchCmd =
