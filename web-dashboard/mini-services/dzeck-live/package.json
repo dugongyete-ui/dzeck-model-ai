@@ -1,0 +1,13 @@
+{
+  "name": "dzeck-live",
+  "private": true,
+  "version": "1.0.0",
+  "description": "DZECK-1 Live — mini-service real-time: polling status & log dari mesin instabox.sh lalu push ke dashboard via socket.io",
+  "scripts": {
+    "dev": "bun index.ts",
+    "start": "bun index.ts"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.4"
+  }
+}
