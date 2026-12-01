@@ -16,6 +16,7 @@
 
 Vendor (Apache-2.0) dari indobenchmark/indonlg — modules/tokenization_indonlg.py.
 Dipakai untuk memuat tokenizer indobenchmark/indogpt (MIT) di serve_opensource.py.
+Disesuaikan untuk transformers >= 4.34 (sp_model dibuat sebelum super().__init__()).
 """
 
 import os
@@ -75,6 +76,14 @@ class IndoNLGTokenizer(PreTrainedTokenizer):
         additional_special_tokens=["[java]","[sunda]","[indonesia]","<mask>"],
         **kwargs
     ):
+        # PENTING (transformers >= 4.34): buat sp_model SEBELUM super().__init__(),
+        # karena super() langsung mengonversi token khusus via _convert_token_to_id
+        # (di versi lama urutan asli masih aman, di 4.46 tidak).
+        self.sp_model = spm.SentencePieceProcessor()
+        self.sp_model.Load(str(vocab_file))
+        self.vocab_file = vocab_file
+        self.decode_special_token = decode_special_token
+
         super().__init__(
             vocab_file=vocab_file,
             bos_token=bos_token,
@@ -87,10 +96,6 @@ class IndoNLGTokenizer(PreTrainedTokenizer):
             additional_special_tokens=additional_special_tokens,
             **kwargs,
         )
-        self.sp_model = spm.SentencePieceProcessor()
-        self.sp_model.Load(str(vocab_file))
-        self.vocab_file = vocab_file
-        self.decode_special_token = decode_special_token
         self.model_max_length = 1024
 
         # HACK: These tokens were added by fairseq but don't seem to be actually used when duplicated in the actual
@@ -164,7 +169,12 @@ class IndoNLGTokenizer(PreTrainedTokenizer):
         """ Converts a token (str) in an id using the vocab. """
         if token in self.special_tokens_to_ids:
             return self.special_tokens_to_ids[token]
-        return self.sp_model.PieceToId(token)
+        piece_id = self.sp_model.piece_to_id(token)
+        # Token di luar vocab SP -> None agar transformers menambahkan id baru;
+        # mencegah tabrakan dengan id <unk> (0) saat resolusi token khusus.
+        if piece_id == self.sp_model.unk_id() and token != self.unk_token:
+            return None
+        return piece_id
 
     def _convert_id_to_token(self, index):
         """Converts an index (integer) in a token (str) using the vocab."""
