@@ -11,7 +11,8 @@ interface GenBody {
   temperature?: number;
   top_k?: number;
   top_p?: number;
-  /** "dzeck" (default) | "pretrained" — bobot open-source GPT-2 Indonesia */
+  /** Deprecated: diterima demi kompatibilitas, diabaikan — kini SATU model
+   *  DZECK-1 (v2 merge GPT-2 Indonesian 124M, fallback v1). */
   engine?: string;
 }
 
@@ -38,8 +39,6 @@ export async function POST(req: NextRequest) {
   const topK = Math.min(200, Math.max(0, Math.round(body.top_k ?? 50)));
   const topP = Math.min(1, Math.max(0.1, body.top_p ?? 0.95));
 
-  const engine = body.engine === "pretrained" ? "pretrained" : "dzeck";
-
   try {
     const r = await runDzeckGenerate({
       prompt,
@@ -47,7 +46,6 @@ export async function POST(req: NextRequest) {
       temperature,
       topK,
       topP,
-      engine,
     });
     if (!r.ok) {
       return NextResponse.json({
