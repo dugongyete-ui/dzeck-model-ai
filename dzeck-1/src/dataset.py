@@ -109,6 +109,54 @@ class TokenDataset:
         return torch.from_numpy(x), torch.from_numpy(y)
 
 
+def build_bins_gpt2(tokenizer, max_doc_tokens: int = 8192) -> dict:
+    """Tokenisasi korpus memakai tokenizer GPT-2 (byte-BPE, vocab 50257).
+
+    Dipakai DZECK-1 v2 (merge GPT-2 Indonesian). Tiap dokumen diformat
+    'title. text' lalu diakhiri EOS (50256) sebagai pemisah antar dokumen.
+    Hasil: train_gpt2.bin / val_gpt2.bin (uint16) + bin_gpt2_meta.json.
+    """
+    from config import BIN_GPT2_META, TRAIN_GPT2_BIN, VAL_GPT2_BIN
+
+    eos = tokenizer.eos_token_id
+    stats = {}
+    for split, bin_path in (("train", TRAIN_GPT2_BIN), ("val", VAL_GPT2_BIN)):
+        jsonl = PROCESSED_DIR / f"{split}.jsonl"
+        if not jsonl.exists():
+            raise FileNotFoundError(f"{jsonl} tidak ditemukan — jalankan prepare_data.py")
+        ids_all = []
+        n_docs = 0
+        with jsonl.open(encoding="utf-8") as f:
+            for line in f:
+                doc = json.loads(line)
+                text = f"{doc['title']}. {doc['text']}"
+                ids = tokenizer.encode(text)
+                ids = ids[:max_doc_tokens] + [eos]
+                ids_all.extend(ids)
+                n_docs += 1
+        arr = np.asarray(ids_all, dtype=np.uint16)
+        arr.tofile(bin_path)
+        stats[split] = {"tokens": int(arr.size), "docs": n_docs}
+    meta = {
+        "tokenizer": "gpt2-byte-bpe-50257",
+        "vocab_size": 50257,
+        "train_tokens": stats["train"]["tokens"],
+        "train_docs": stats["train"]["docs"],
+        "val_tokens": stats["val"]["tokens"],
+        "val_docs": stats["val"]["docs"],
+    }
+    BIN_GPT2_META.write_text(json.dumps(meta, indent=2))
+    return meta
+
+
+def load_bin_gpt2_meta() -> dict:
+    from config import BIN_GPT2_META
+
+    if BIN_GPT2_META.exists():
+        return json.loads(BIN_GPT2_META.read_text())
+    return {}
+
+
 def load_bin_meta() -> dict:
     if BIN_META.exists():
         return json.loads(BIN_META.read_text())
