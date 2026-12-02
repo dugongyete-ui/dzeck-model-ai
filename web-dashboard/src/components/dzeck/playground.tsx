@@ -16,31 +16,12 @@ const PRESETS = [
   "Ilmu pengetahuan dan teknologi berkembang",
 ];
 
-type Engine = "dzeck" | "pretrained";
-
-const ENGINE_INFO: Record<
-  Engine,
-  { label: string; hint: string; badge: string }
-> = {
-  dzeck: {
-    label: "DZECK-1 (dari nol)",
-    hint: "3,4 jt parameter — dilatih murni dari inisialisasi acak di mesin ini",
-    badge: "proyek latihan",
-  },
-  pretrained: {
-    label: "GPT-2 Indo (instan)",
-    hint: "124 jt parameter — bobot open-source cahya/gpt2-small-indonesian (MIT), siap pakai",
-    badge: "open-source",
-  },
-};
-
 interface Props {
   hasModel: boolean;
   toast: (msg: string, ok: boolean) => void;
 }
 
 export function Playground({ hasModel, toast }: Props) {
-  const [engine, setEngine] = useState<Engine>("dzeck");
   const [prompt, setPrompt] = useState("Indonesia adalah negara");
   const [maxTokens, setMaxTokens] = useState(80);
   const [temperature, setTemperature] = useState(0.8);
@@ -67,7 +48,6 @@ export function Playground({ hasModel, toast }: Props) {
           temperature,
           top_k: topK,
           top_p: topP,
-          engine,
         }),
       });
       const data = (await res.json()) as GenerateResponse;
@@ -89,55 +69,22 @@ export function Playground({ hasModel, toast }: Props) {
   return (
     <Card className="border-zinc-800 bg-zinc-900/60 shadow-none">
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
+        <CardTitle className="flex flex-wrap items-center gap-2 text-sm font-semibold text-zinc-200">
           <Sparkles className="size-4 text-amber-400" />
           Playground Generasi Teks
-          {!hasModel && engine === "dzeck" && (
-            <span className="ml-auto text-[11px] font-normal text-zinc-500">
-              butuh checkpoint — mulai training dulu
-            </span>
-          )}
+          <span className="ml-auto rounded-full border border-emerald-800 bg-emerald-950/50 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+            DZECK-1 v2 · 124 jt parameter
+          </span>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        {/* Pemilih engine */}
-        <div className="space-y-1.5">
-          <div className="grid grid-cols-2 gap-2">
-            {(Object.keys(ENGINE_INFO) as Engine[]).map((key) => {
-              const active = engine === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setEngine(key)}
-                  aria-pressed={active}
-                  className={`rounded-md border px-3 py-2 text-left transition ${
-                    active
-                      ? "border-emerald-700 bg-emerald-950/50"
-                      : "border-zinc-800 bg-zinc-950/40 hover:border-zinc-700"
-                  }`}
-                >
-                  <span
-                    className={`block text-xs font-semibold ${
-                      active ? "text-emerald-400" : "text-zinc-400"
-                    }`}
-                  >
-                    {ENGINE_INFO[key].label}
-                  </span>
-                  <span
-                    className={`mt-0.5 block text-[10px] ${
-                      active ? "text-emerald-600" : "text-zinc-600"
-                    }`}
-                  >
-                    {ENGINE_INFO[key].badge}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <p className="text-[11px] leading-snug text-zinc-500">
-            {ENGINE_INFO[engine].hint}
-          </p>
+        <div className="rounded-md border border-zinc-800 bg-zinc-950/60 p-2.5 text-[11px] leading-relaxed text-zinc-500">
+          SATU model DZECK-1: backbone <span className="text-zinc-300">GPT-2
+          Indonesian open-source (MIT, 124 jt parameter)</span> yang digabung
+          lalu <span className="text-zinc-300">dilanjutkan training-nya</span>{" "}
+          pada korpus Wikipedia Indonesia milik sendiri. Bila continued
+          pretraining masih berjalan, output memakai versi bobot terbaru yang
+          tersedia (fallback otomatis ke v1 bila perlu).
         </div>
 
         <div className="space-y-1.5">
@@ -218,7 +165,7 @@ export function Playground({ hasModel, toast }: Props) {
 
         <Button
           onClick={generate}
-          disabled={busy || (engine === "dzeck" && !hasModel)}
+          disabled={busy || !hasModel}
           className="h-9 w-full gap-1.5 bg-emerald-600 text-xs font-medium text-white hover:bg-emerald-500"
         >
           {busy ? (
@@ -226,11 +173,7 @@ export function Playground({ hasModel, toast }: Props) {
           ) : (
             <Send className="size-3.5" />
           )}
-          {busy
-            ? engine === "pretrained"
-              ? "Memproses di mesin — 30-120 dtk saat training aktif..."
-              : "Menghasilkan teks (model berjalan di CPU)..."
-            : "Generate"}
+          {busy ? "Memproses di mesin (model 124M di CPU)..." : "Generate"}
         </Button>
 
         {output !== null && (
@@ -238,7 +181,7 @@ export function Playground({ hasModel, toast }: Props) {
             <div className="mb-1.5 flex items-center justify-between text-[11px] text-zinc-500">
               <span className="flex items-center gap-1">
                 <Sparkles className="size-3 text-emerald-400" />
-                {engine === "pretrained" ? "Output GPT-2 Indo (pretrained)" : "Output DZECK-1"}
+                Output DZECK-1
               </span>
               {meta && <span className="font-mono">{meta}</span>}
             </div>

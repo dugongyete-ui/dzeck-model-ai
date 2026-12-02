@@ -13,30 +13,52 @@ interface Props {
 export function ModelInfo({ status }: Props) {
   const tr = status?.training;
   const params = tr?.params;
+  const isV2 = (tr?.vocab_size ?? 50257) > 10000;
   const ckpts = status?.checkpoints ?? [];
   const evalData = status?.eval as
     | {
         val?: { perplexity?: number; loss?: number };
         kesimpulan?: string;
+        engine?: string;
+        perbandingan_v1?: { val_perplexity?: number } | null;
         kurva?: { catatan?: string; indikasi_overfitting?: boolean };
       }
     | null
     | undefined;
 
-  const specs: { label: string; value: string }[] = [
-    { label: "Arsitektur", value: "Decoder-only Transformer" },
-    { label: "Layers", value: String(tr?.layers ?? 4) },
-    { label: "Attention heads", value: String(tr?.heads ?? 4) },
-    { label: "Embedding dim", value: String(tr?.embed_dim ?? 192) },
-    { label: "Context length", value: String(tr?.context_len ?? 256) },
-    { label: "Vocabulary (BPE)", value: fmtCompact(tr?.vocab_size ?? 8000) },
-    {
-      label: "Parameter",
-      value: params ? `${(params / 1e6).toFixed(2)} juta (FP32 ${((params * 4) / 1024 / 1024).toFixed(1)} MB)` : "3.36 juta",
-    },
-    { label: "Optimizer", value: "AdamW + cosine + warmup" },
-    { label: "Init", value: "Acak penuh (std 0.02) — tanpa pretrained" },
-  ];
+  const specs: { label: string; value: string }[] = isV2
+    ? [
+        { label: "Arsitektur", value: "GPT-2 decoder-only (merge)" },
+        { label: "Layers", value: String(tr?.layers ?? 12) },
+        { label: "Attention heads", value: String(tr?.heads ?? 12) },
+        { label: "Embedding dim", value: String(tr?.embed_dim ?? 768) },
+        { label: "Context length", value: `${tr?.context_len ?? 512} (max 1024)` },
+        { label: "Vocabulary", value: `${fmtCompact(tr?.vocab_size ?? 50257)} (byte-BPE GPT-2)` },
+        {
+          label: "Parameter",
+          value: params
+            ? `${(params / 1e6).toFixed(1)} juta (FP32 ${((params * 4) / 1024 / 1024).toFixed(0)} MB)`
+            : "124,4 juta",
+        },
+        { label: "Optimizer", value: "AdamW (lr 5e-5) + cosine + warmup" },
+        { label: "Backbone", value: "GPT-2 Indonesian open-source (MIT)" },
+      ]
+    : [
+        { label: "Arsitektur", value: "Decoder-only Transformer" },
+        { label: "Layers", value: String(tr?.layers ?? 4) },
+        { label: "Attention heads", value: String(tr?.heads ?? 4) },
+        { label: "Embedding dim", value: String(tr?.embed_dim ?? 192) },
+        { label: "Context length", value: String(tr?.context_len ?? 256) },
+        { label: "Vocabulary (BPE)", value: fmtCompact(tr?.vocab_size ?? 8000) },
+        {
+          label: "Parameter",
+          value: params
+            ? `${(params / 1e6).toFixed(2)} juta (FP32 ${((params * 4) / 1024 / 1024).toFixed(1)} MB)`
+            : "3,36 juta",
+        },
+        { label: "Optimizer", value: "AdamW + cosine + warmup" },
+        { label: "Init", value: "Acak penuh (std 0.02) — tanpa pretrained" },
+      ];
 
   return (
     <div className="grid gap-3 lg:grid-cols-2">
@@ -44,7 +66,7 @@ export function ModelInfo({ status }: Props) {
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
             <Brain className="size-4 text-emerald-400" />
-            Model Card — DZECK-1
+            Model Card — DZECK-1 {isV2 ? "v2 (merge GPT-2)" : "v1 (dari nol)"}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -62,10 +84,27 @@ export function ModelInfo({ status }: Props) {
             ))}
           </div>
           <div className="mt-3 rounded-md border border-emerald-900/50 bg-emerald-950/20 p-2.5 text-[11px] leading-relaxed text-emerald-300/80">
-            DZECK-1 adalah model bahasa Indonesia yang 100% dilatih sendiri:
-            tokenizer BPE dari korpus sendiri, bobot diinisialisasi acak, dan
-            pretraining next-token prediction di CPU. Tidak ada bobot, tokenizer,
-            maupun API model pihak ketiga.
+            {isV2 ? (
+              <>
+                <span className="font-semibold text-emerald-300">
+                  Satu model, dua fase:
+                </span>{" "}
+                v1 dilatih 100% dari nol (selesai, 10.000 step, val ppl 53,0),
+                lalu v2 menggabungkan backbone GPT-2 Indonesian 124M
+                (open-source, MIT) dan{" "}
+                <span className="font-semibold text-emerald-300">
+                  melanjutkan training-nya
+                </span>{" "}
+                pada korpus Wikipedia Indonesia (CC BY-SA) yang sama — bukan
+                model terpisah.
+              </>
+            ) : (
+              <>
+                DZECK-1 v1: tokenizer BPE dari korpus sendiri, bobot dari
+                inisialisasi acak, pretraining next-token prediction murni di
+                CPU. v2 (merge GPT-2 Indonesian, MIT) menunggu server.
+              </>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -84,7 +123,7 @@ export function ModelInfo({ status }: Props) {
             </div>
             {ckpts.length === 0 ? (
               <div className="text-xs text-zinc-600">
-                Belum ada checkpoint — muncul otomatis setiap 500 step.
+                Belum ada checkpoint — muncul otomatis saat training berjalan.
               </div>
             ) : (
               <ScrollArea className="max-h-28">
@@ -104,11 +143,12 @@ export function ModelInfo({ status }: Props) {
           </div>
           <div className="rounded-md border border-zinc-800 bg-zinc-950/60 p-2.5 text-xs">
             <div className="mb-1 flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-zinc-500">
-              <FileText className="size-3" /> Evaluasi (logs/eval.json)
+              <FileText className="size-3" /> Evaluasi perplexity
             </div>
             {evalData?.val ? (
               <div className="space-y-1 text-zinc-400">
                 <div>
+                  {evalData.engine ? `${evalData.engine} · ` : ""}
                   Val perplexity:{" "}
                   <span className="font-mono text-teal-400">
                     {evalData.val.perplexity}
@@ -118,27 +158,25 @@ export function ModelInfo({ status }: Props) {
                     {evalData.val.loss}
                   </span>
                 </div>
+                {evalData.perbandingan_v1?.val_perplexity !== undefined &&
+                  evalData.perbandingan_v1.val_perplexity !== null && (
+                    <div className="text-zinc-500">
+                      Pembanding v1 (dari nol, 3,36 jt param): val ppl{" "}
+                      <span className="font-mono text-zinc-400">
+                        {evalData.perbandingan_v1.val_perplexity}
+                      </span>
+                    </div>
+                  )}
                 {evalData.kesimpulan && (
                   <div className="text-zinc-500">{evalData.kesimpulan}</div>
-                )}
-                {evalData.kurva?.catatan && (
-                  <div
-                    className={
-                      evalData.kurva.indikasi_overfitting
-                        ? "text-amber-400"
-                        : "text-emerald-400"
-                    }
-                  >
-                    {evalData.kurva.catatan}
-                  </div>
                 )}
               </div>
             ) : (
               <div className="text-zinc-600">
-                Evaluasi penuh (perplexity seluruh val set) dijalankan dengan
-                perintah:{" "}
+                Evaluasi v2 (val set, tokenizer GPT-2) dijalankan otomatis atau
+                lewat tombol{" "}
                 <code className="rounded bg-zinc-800 px-1 py-0.5 font-mono text-[11px] text-zinc-300">
-                  python -m src.evaluate
+                  python -m src.evaluate_v2
                 </code>{" "}
                 di mesin.
               </div>

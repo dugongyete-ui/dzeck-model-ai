@@ -105,7 +105,7 @@ export function SystemMonitor({ status }: Props) {
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
             <CheckCircle2 className="size-4 text-emerald-400" />
-            Checklist 10 Fase DZECK-1
+            Checklist Fase DZECK-1
           </CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -150,6 +150,11 @@ export function SystemMonitor({ status }: Props) {
           />
           <PhaseRow done label="F10 · Dokumentasi" detail="README.md lengkap" />
           <PhaseRow done label="F2 · Environment" detail="PyTorch CPU + venv" />
+          <PhaseRow
+            done={(status?.checkpoints ?? []).some((c) => c.name.startsWith("v2/"))}
+            label="F11 · v2 merge GPT-2 124M"
+            detail="backbone MIT + continued pretraining"
+          />
         </CardContent>
       </Card>
     </div>
