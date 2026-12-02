@@ -125,6 +125,7 @@ async function ibMachine(): Promise<MachineInfo | null> {
 const TAIL_FILES: { key: string; file: string; source: string }[] = [
   { key: "train_console", file: "logs/train_console.log", source: "train" },
   { key: "train_stdout", file: "logs/train_stdout.log", source: "train" },
+  { key: "train_v2_stdout", file: "logs/train_v2_stdout.log", source: "train" },
   { key: "pipeline", file: "logs/pipeline.log", source: "pipeline" },
   { key: "eval_run", file: "logs/eval_run.log", source: "eval" },
   { key: "prepare", file: "logs/prepare.log", source: "data" },
@@ -136,6 +137,7 @@ const TAIL_FILES: { key: string; file: string; source: string }[] = [
 const FILE_CFG: Record<string, { seed: number; cap: number }> = {
   train_console: { seed: 6000, cap: 16000 },
   train_stdout: { seed: 2500, cap: 8000 },
+  train_v2_stdout: { seed: 2500, cap: 8000 },
   pipeline: { seed: 3000, cap: 8000 },
   eval_run: { seed: 3000, cap: 8000 },
   prepare: { seed: 2000, cap: 8000 },
