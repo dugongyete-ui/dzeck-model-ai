@@ -272,7 +272,8 @@ export default function DzeckDashboard() {
                 DZECK-1 <span className="text-emerald-400">Console</span>
               </h1>
               <p className="text-[11px] text-zinc-500">
-                Model bahasa Indonesia dari nol · pretraining di Linux instabox
+                Model bahasa Indonesia · v2: GPT-2 124M (MIT) digabung + continued
+                pretraining · mesin Linux instabox
               </p>
             </div>
           </div>
@@ -357,11 +358,13 @@ export default function DzeckDashboard() {
               SentencePiece, FastAPI, semua di dalam venv.
             </p>
             <p>
-              <span className="font-semibold text-emerald-400">2. Pretraining murni.</span>{" "}
-              Bobot transformer diinisialisasi acak (std 0.02) lalu dilatih
-              dengan next-token prediction pada korpus Wikipedia Indonesia
-              (CC BY-SA), AdamW + cosine decay, checkpoint otomatis, dan resume
-              penuh (optimizer, scheduler, posisi data, RNG).
+              <span className="font-semibold text-emerald-400">2. Dua fase, satu model.</span>{" "}
+              v1 dilatih 100% dari nol (3,36 jt parameter, selesai di 10.000
+              step, val ppl 53,0). v2 menggabungkan backbone GPT-2 Indonesian
+              open-source (MIT, 124 jt parameter) lalu MELANJUTKAN training-nya
+              (LR kecil 5e-5, cosine) pada korpus Wikipedia Indonesia (CC
+              BY-SA) yang sama — dengan resume penuh (optimizer, scheduler,
+              posisi data, RNG) lintas restart mesin.
             </p>
             <p>
               <span className="font-semibold text-emerald-400">3. Dashboard real-time.</span>{" "}
@@ -378,8 +381,8 @@ export default function DzeckDashboard() {
       <footer className="mt-auto border-t border-zinc-800/80 bg-zinc-950">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] text-[11px] text-zinc-600">
           <span>
-            DZECK-1 · dibangun dari nol · tokenizer BPE + 3,4 juta parameter ·
-            corpus Wikipedia ID (CC BY-SA)
+            DZECK-1 · v1 dari nol (3,36 jt param) → v2 merge GPT-2 Indonesian
+            124M (MIT) + korpus Wikipedia ID (CC BY-SA)
           </span>
           <span className="font-mono">
             {status?.machine?.name
