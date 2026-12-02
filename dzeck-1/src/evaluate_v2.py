@@ -78,10 +78,12 @@ def main() -> int:
         val_ds.set_state(0, 0)
         for i in range(args.batches):
             try:
-                x, y = val_ds.next_batch()
+                x, _y = val_ds.next_batch()
             except Exception:
                 break
-            out = model(input_ids=x, labels=y)
+            # label = x (HF menggeser label secara internal; y TokenDataset
+            # sudah digeser — kontrak engine v1, tidak dipakai di sini).
+            out = model(input_ids=x, labels=x)
             losses.append(out.loss.item())
             if (i + 1) % 6 == 0:
                 print(f"  batch {i + 1}/{args.batches}: loss berjalan "

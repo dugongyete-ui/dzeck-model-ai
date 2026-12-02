@@ -192,10 +192,14 @@ def validate(model, val_ds: TokenDataset, n_batches: int) -> tuple[float, float]
     val_ds.set_state(0, 0)
     for _ in range(n_batches):
         try:
-            x, y = val_ds.next_batch()
+            x, _y = val_ds.next_batch()
         except Exception:
             break
-        out = model(input_ids=x, labels=y)
+        # PENTING: HF GPT2LMHeadModel menggeser label SECARA INTERNAL
+        # (logits[:, :-1] vs labels[:, 1:]). TokenDataset mengembalikan y
+        # yang SUDAH digeser (kontrak engine v1), jadi di sini label yang
+        # benar untuk HF adalah x sendiri (prediksi x[t+1] dari x[<=t]).
+        out = model(input_ids=x, labels=x)
         losses.append(out.loss.item())
     val_ds.set_state(*saved)
     model.train()
@@ -374,8 +378,9 @@ def train(args) -> int:
         if stop_requested["flag"] or check_stop_file():
             break
 
-        x, y = train_ds.next_batch()
-        out = model(input_ids=x, labels=y)
+        x, _y = train_ds.next_batch()
+        # label = x (bukan y yang sudah digeser) — lihat catatan di validate().
+        out = model(input_ids=x, labels=x)
         loss = out.loss
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
