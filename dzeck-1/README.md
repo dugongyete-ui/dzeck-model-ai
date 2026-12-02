@@ -1,16 +1,24 @@
 # DZECK-1
 
-Model bahasa **Bahasa Indonesia** yang dibangun **dari nol** (true pretraining from
-random initialization) — tanpa model pretrained pihak ketiga, tanpa bobot orang
-lain, tanpa API AI eksternal.
+Model bahasa **Bahasa Indonesia** — dibangun dalam dua fase yang menyatu
+(satu model, bukan model terpisah):
 
-- **Arsitektur**: Decoder-only Transformer (diimplementasikan sendiri di `src/model.py`)
-- **Tokenizer**: SentencePiece BPE dilatih dari korpus sendiri
-- **Bobot**: diinisialisasi acak (GPT-2 style init) dan dipelajari lewat pretraining sendiri
+1. **v1 — dari nol (selesai)**: decoder-only Transformer 3,36 jt parameter,
+   tokenizer SentencePiece BPE dilatih sendiri, bobot dari inisialisasi acak.
+   10.000 step, val perplexity 53,04.
+2. **v2 — merge GPT-2 Indonesian (MIT), dilanjutkan (berjalan)**: backbone
+   [cahya/gpt2-small-indonesian-522M](https://huggingface.co/cahya/gpt2-small-indonesian-522M)
+   (GPT-2 124M, lisensi MIT) dimuat, lalu **DILANJUTKAN training-nya**
+   (continued pretraining, LR kecil 5e-5) pada korpus Wikipedia Bahasa
+   Indonesia milik sendiri — korpus dan pipeline yang sama dengan v1.
+
+- **Arsitektur v2**: GPT-2 (12 layer, 12 head, 768 dim, byte-BPE 50257,
+  context 1024) — 124.439.808 parameter FP32
 - **Hardware**: CPU-only (4 vCPU, 8 GB RAM) — FP32, maksimal 3 thread training
 - **Korpus**: Wikipedia Bahasa Indonesia (CC BY-SA 4.0), split per dokumen
+- **Lisensi bobot backbone**: MIT · **Lisensi korpus**: CC BY-SA 4.0
 
-## Spesifikasi model (preset base) — TERUKUR
+## Spesifikasi model (preset base v1) — TERUKUR
 
 | Item | Nilai |
 |---|---|
@@ -47,19 +55,25 @@ dzeck-1/
 │   ├── raw/             # korpus mentah hasil unduhan
 │   └── processed/       # jsonl bersih, tokenizer, bin token
 ├── src/
-│   ├── model.py         # Transformer decoder-only (custom, random init)
-│   ├── tokenizer.py     # SentencePiece BPE (dilatih sendiri)
+│   ├── model.py         # Transformer decoder-only (custom, random init) — v1
+│   ├── tokenizer.py     # SentencePiece BPE (dilatih sendiri) — v1
 │   ├── prepare_data.py  # pipeline dataset (fetch, clean, dedup, split)
-│   ├── dataset.py       # tokenisasi ke bin + loader resumable
-│   ├── train.py         # training engine (AdamW, clip, scheduler, ckpt)
-│   ├── generate.py      # text generation (temperature, top-k, top-p)
-│   ├── evaluate.py      # perplexity + analisis overfitting
+│   ├── dataset.py       # tokenisasi ke bin + loader resumable (+ bins GPT-2)
+│   ├── train.py         # training engine v1 (from scratch)
+│   ├── train_v2.py      # continued pretraining v2 (merge GPT-2, MIT)
+│   ├── generate.py      # generation v1 (temperature, top-k, top-p)
+│   ├── generate_v2.py   # generation v2 (loader utama API)
+│   ├── evaluate.py      # perplexity v1 + analisis overfitting
+│   ├── evaluate_v2.py   # perplexity v2 (tokenizer GPT-2, before/after)
 │   └── checkpoint.py    # checkpoint manager (save/load/rotate/resume)
-├── api/main.py          # REST API FastAPI (/health, /generate)
-├── checkpoints/         # ckpt_latest.pt, ckpt_best.pt, ckpt_stepN.pt
-├── logs/                # metrics.jsonl, samples.jsonl, status.json
+├── api/main.py          # REST API FastAPI (/health, /generate) — v2 utama, fallback v1
+├── checkpoints/         # v1: ckpt_latest.pt, ckpt_best.pt, ckpt_stepN.pt
+├── checkpoints_v2/      # v2: ckpt_v2_latest.pt (optimizer), best, step
+├── models/dzeck1-v2/    # model final v2 (save_pretrained, untuk serving)
+├── pretrained/          # backbone GPT-2 Indonesian 124M (MIT, diunduh sekali)
+├── logs/                # metrics.jsonl, samples.jsonl, status.json, eval_v2.json
 ├── tests/               # unit test arsitektur & pembelajaran
-└── scripts/             # setup.sh, train_bg.sh, start_api.sh
+└── scripts/             # setup.sh, train_bg.sh, train_v2.sh, pipeline_v2.sh, deploy_github.sh
 ```
 
 ## Instalasi (FASE 2)
@@ -98,13 +112,33 @@ curl -s -X POST 127.0.0.1:8000/generate -H 'Content-Type: application/json' \
   -d '{"prompt":"Ibu kota Indonesia","max_tokens":60}'
 ```
 
+## Menjalankan DZECK-1 v2 (merge GPT-2 Indonesian)
+
+```bash
+# 1) unduh backbone GPT-2 Indonesian 124M (MIT) — sekali saja, idempoten
+bash scripts/pretrained_setup.sh
+
+# 2) continued pretraining pada korpus sendiri
+bash scripts/train_v2.sh             # mulai baru (fresh)
+bash scripts/train_v2.sh --resume    # lanjutkan dari checkpoint v2 terakhir
+
+# 3) evaluasi (perplexity val set, tokenizer GPT-2)
+./venv/bin/python -m src.evaluate_v2           # model v2
+./venv/bin/python -m src.evaluate_v2 --base    # backbone mentah (pembanding)
+
+# 4) generation CLI + REST API (satu model DZECK-1)
+./venv/bin/python -m src.generate_v2 --prompt "Indonesia adalah negara" --json
+bash scripts/start_api.sh   # 127.0.0.1:8000 — v2 utama, fallback v1
+```
+
 ## Melanjutkan training setelah server restart
 
 Checkpoint menyimpan: bobot model, state optimizer, state scheduler, posisi data
 (epoch + posisi permutasi), RNG state, dan statistik. Perintah resume:
 
 ```bash
-bash scripts/train_bg.sh base --resume
+bash scripts/train_bg.sh base --resume   # v1
+bash scripts/train_v2.sh --resume        # v2 (merge GPT-2)
 ```
 
 Training juga berhenti rapi (menyimpan checkpoint) jika file `control/stop`
