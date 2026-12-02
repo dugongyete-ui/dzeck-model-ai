@@ -116,34 +116,34 @@ export async function POST(req: NextRequest) {
     switch (body.action) {
       case "start_pipeline": {
         await ibExec(
-          "cd /data/dzeck-1 && rm -f control/stop && (nohup bash scripts/pipeline.sh > logs/pipeline.log 2>&1 &) && sleep 2 && pgrep -f 'pipeline.sh|src.train|prepare_data' >/dev/null && echo PIPELINE_STARTED",
+          "cd /data/dzeck-1 && rm -f control/stop && (nohup bash scripts/pipeline_v2.sh > logs/pipeline.log 2>&1 &) && sleep 2 && pgrep -f 'pipeline_v2|src.train_v2|pretrained_setup' >/dev/null && echo PIPELINE_STARTED",
           20_000
         );
-        notifyLive("Kontrol: mulai pipeline lengkap (dataset → tokenizer → training)");
+        notifyLive("Kontrol: mulai pipeline v2 (backbone GPT-2 → continued pretraining)");
         return NextResponse.json({
           ok: true,
           action: body.action,
-          message: "Pipeline dimulai: dataset → tokenizer → training (cek status)",
+          message: "Pipeline v2 dimulai: backbone GPT-2 → continued pretraining (cek status)",
         } satisfies ControlResponse);
       }
       case "start_training":
       case "restart_training": {
         const exec = await ibExec(
-          "cd /data/dzeck-1 && bash scripts/train_bg.sh base --resume && sleep 2 && pgrep -f src.train >/dev/null && echo TRAIN_STARTED",
+          "cd /data/dzeck-1 && bash scripts/train_v2.sh --resume && sleep 2 && pgrep -f src.train_v2 >/dev/null && echo TRAIN_STARTED",
           20_000
         );
         const started = (exec.stdout ?? "").includes("TRAIN_STARTED");
         notifyLive(
           started
-            ? "Kontrol: lanjutkan training — resume dari checkpoint terakhir"
-            : "Kontrol: lanjutkan training — gagal mulai, cek log di server"
+            ? "Kontrol: lanjutkan training v2 — resume dari checkpoint terakhir"
+            : "Kontrol: lanjutkan training v2 — gagal mulai, cek log di server"
         );
         return NextResponse.json({
           ok: started,
           action: body.action,
           message: started
-            ? "Training dilanjutkan dari checkpoint"
-            : "Training gagal mulai — cek log di server",
+            ? "Training v2 dilanjutkan dari checkpoint"
+            : "Training v2 gagal mulai — cek log di server",
         } satisfies ControlResponse);
       }
       case "start_api": {
@@ -156,16 +156,17 @@ export async function POST(req: NextRequest) {
         } satisfies ControlResponse);
       }
       case "run_eval": {
-        // evaluasi penuh (perplexity) di background — hasil di logs/eval.json
+        // evaluasi v2 (perplexity val set, tokenizer GPT-2) di background
+        // — hasil di logs/eval_v2.json
         await ibExec(
-          "cd /data/dzeck-1 && (nohup ./venv/bin/python -m src.evaluate > logs/eval_run.log 2>&1 &) && echo EVAL_STARTED",
+          "cd /data/dzeck-1 && (nohup ./venv/bin/python -m src.evaluate_v2 > logs/eval_v2_run.log 2>&1 &) && echo EVAL_STARTED",
           20_000
         );
-        notifyLive("Kontrol: evaluasi perplexity penuh dijalankan (logs/eval.json)");
+        notifyLive("Kontrol: evaluasi perplexity v2 dijalankan (logs/eval_v2.json)");
         return NextResponse.json({
           ok: true,
           action: body.action,
-          message: "Evaluasi perplexity penuh dijalankan (logs/eval.json)",
+          message: "Evaluasi perplexity v2 dijalankan (logs/eval_v2.json)",
         } satisfies ControlResponse);
       }
       default:
