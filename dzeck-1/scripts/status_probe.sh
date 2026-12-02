@@ -19,15 +19,24 @@ echo "===TAIL==="
 tail -n 4 logs/metrics.jsonl 2>/dev/null || true
 
 echo "===CKPT==="
-ls -la checkpoints/ 2>/dev/null | grep -E "ckpt_" | awk '{print $9":"$5}' || true
+ls -la checkpoints/ 2>/dev/null | grep -E "ckpt_" | awk '{print "v1/"$9":"$5}' || true
+ls -la checkpoints_v2/ 2>/dev/null | grep -E "ckpt_" | awk '{print "v2/"$9":"$5}' || true
+ls -la models/dzeck1-v2/ 2>/dev/null | grep -E "pytorch_model|model.safetensors" | awk '{print "final/"$9":"$5}' || true
 
 echo "===EVAL==="
-if [ -f logs/eval.json ]; then head -c 2000 logs/eval.json; echo; else echo null; fi
+if [ -f logs/eval_v2.json ]; then head -c 2000 logs/eval_v2.json; echo
+elif [ -f logs/eval.json ]; then head -c 2000 logs/eval.json; echo
+else echo null; fi
 
 echo "===PIPE==="
 [ -f data/processed/train.jsonl ] && echo "dataset:yes" || echo "dataset:no"
 [ -f data/processed/dzeck_bpe.model ] && echo "tokenizer:yes" || echo "tokenizer:no"
 [ -f data/processed/train.bin ] && echo "bins:yes" || echo "bins:no"
+[ -f data/processed/train_gpt2.bin ] && echo "bins_v2:yes" || echo "bins_v2:no"
+[ -f pretrained/gpt2-small-indonesian/pytorch_model.bin ] && echo "backbone:yes" || echo "backbone:no"
+if [ -f data/processed/bin_gpt2_meta.json ]; then
+  head -c 500 data/processed/bin_gpt2_meta.json | tr '\n' ' '; echo
+fi
 if [ -f data/processed/bin_meta.json ]; then
   head -c 500 data/processed/bin_meta.json | tr '\n' ' '; echo
 fi
