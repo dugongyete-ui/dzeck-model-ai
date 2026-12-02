@@ -28,8 +28,21 @@ STATUS_FILE = LOG_DIR / "status.json"
 METRICS_FILE = LOG_DIR / "metrics.jsonl"
 SAMPLES_FILE = LOG_DIR / "samples.jsonl"
 EVAL_FILE = LOG_DIR / "eval.json"
+EVAL_V2_FILE = LOG_DIR / "eval_v2.json"
+EVAL_V2_BASE_FILE = LOG_DIR / "eval_v2_base.json"
 
 STOP_FILE = CONTROL_DIR / "stop"
+
+# --- DZECK-1 v2: merge GPT-2 Indonesian open-source (MIT) ---
+# Backbone: cahya/gpt2-small-indonesian-522M (GPT-2 124M, byte-BPE 50257)
+# Bobot diunduh sekali oleh scripts/pretrained_setup.sh lalu DILANJUTKAN
+# training-nya pada korpus Wikipedia milik sendiri (bukan model terpisah).
+GPT2_PRETRAINED_DIR = PROJECT_ROOT / "pretrained" / "gpt2-small-indonesian"
+CHECKPOINT_V2_DIR = PROJECT_ROOT / "checkpoints_v2"
+TRAIN_GPT2_BIN = PROCESSED_DIR / "train_gpt2.bin"
+VAL_GPT2_BIN = PROCESSED_DIR / "val_gpt2.bin"
+BIN_GPT2_META = PROCESSED_DIR / "bin_gpt2_meta.json"
+DZECK_V2_DIR = PROJECT_ROOT / "models" / "dzeck1-v2"
 
 
 @dataclass
@@ -73,6 +86,39 @@ class TrainConfig:
     sample_tokens: int = 64
     seed: int = 1337
     num_threads: int = 3  # maksimal 3 thread sesuai spesifikasi
+
+
+@dataclass
+class GPT2TrainConfig:
+    """Continued pretraining DZECK-1 v2.
+
+    Backbone GPT-2 Indonesian 124M (MIT) dimuat dari GPT2_PRETRAINED_DIR,
+    lalu dilanjutkan training-nya (bukan from scratch) pada korpus sendiri
+    dengan LR kecil agar tidak merusak pengetahuan awal.
+    """
+
+    preset: str = "v2-merge-gpt2"
+    batch_size: int = 2
+    grad_accum: int = 1
+    lr: float = 5e-5
+    min_lr: float = 5e-6
+    warmup_steps: int = 50
+    max_steps: int = 2000
+    weight_decay: float = 0.01
+    beta1: float = 0.9
+    beta2: float = 0.95
+    grad_clip: float = 1.0
+    context_len: int = 512
+    val_interval: int = 100
+    val_batches: int = 8
+    log_interval: int = 10
+    ckpt_interval: int = 250
+    sample_tokens: int = 48
+    sample_prompt: str = "Indonesia adalah negara"
+    early_stop_patience: int = 10
+    min_val_improve: float = 0.005
+    seed: int = 1337
+    num_threads: int = 3
 
 
 @dataclass
@@ -151,6 +197,7 @@ def ensure_dirs() -> None:
         RAW_DIR,
         PROCESSED_DIR,
         CHECKPOINT_DIR,
+        CHECKPOINT_V2_DIR,
         LOG_DIR,
         CONTROL_DIR,
     ):
